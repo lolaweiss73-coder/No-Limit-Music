@@ -14,6 +14,7 @@ import android.media.MediaRecorder;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.Process;
+import android.os.SystemClock;
 import android.util.Log;
 import com.chaquo.python.PyObject;
 import com.chaquo.python.Python;
@@ -51,6 +52,7 @@ public class ListenService extends Service {
             return START_NOT_STICKY;
         }
         listening = true;
+        PlaylistStore.setListening(this, true);
         PlaylistStore.status(this, "שירות ההאזנה פועל, מפעילה מיקרופון…");
         audioThread = new Thread(this::audioLoop, "Aroma-Audio");
         audioThread.start();
@@ -76,6 +78,7 @@ public class ListenService extends Service {
                 throw new IllegalStateException("המיקרופון לא התחיל להקליט");
             PlaylistStore.status(this, "המיקרופון פועל, מאזינה לשיר…");
             byte[] buffer = new byte[Math.max(4096, min)];
+            long lastSpectrumUpdate = 0L;
             while (listening) {
                 ByteArrayOutputStream captured = new ByteArrayOutputStream(WINDOW_BYTES);
                 int peak = 0;
@@ -84,6 +87,11 @@ public class ListenService extends Service {
                             Math.min(buffer.length, WINDOW_BYTES - captured.size()));
                     if (count > 0) {
                         captured.write(buffer, 0, count);
+                        long timestamp = SystemClock.elapsedRealtime();
+                        if (timestamp - lastSpectrumUpdate >= 160L) {
+                            PlaylistStore.setSpectrum(this, AudioSpectrum.analyze(buffer, count));
+                            lastSpectrumUpdate = timestamp;
+                        }
                         for (int n = 0; n + 1 < count; n += 2) {
                             int sample = (short) ((buffer[n] & 255) | (buffer[n + 1] << 8));
                             peak = Math.max(peak, Math.abs(sample));
@@ -121,6 +129,7 @@ public class ListenService extends Service {
                 ar.release();
             }
             listening = false;
+            PlaylistStore.setListening(this, false);
             stopSelf();
         }
     }
@@ -165,6 +174,7 @@ public class ListenService extends Service {
     }
     @Override public void onDestroy() {
         listening = false;
+        PlaylistStore.setListening(this, false);
         AudioRecord ar = recorder;
         if (ar != null) try { ar.stop(); } catch (Exception ignored) {}
         recognizeExecutor.shutdownNow();
