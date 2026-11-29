@@ -40,14 +40,18 @@ public class ListenService extends Service {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (listening) return START_NOT_STICKY;
-        createNotificationChannel();
-        try { startForeground(ID, notification()); }
-        catch (Exception e) {
-            PlaylistStore.status(this, "שגיאה בהפעלת התראת ההאזנה: " + e.getMessage());
+        try {
+            createNotificationChannel();
+            startForeground(ID, notification());
+        } catch (RuntimeException e) {
+            Log.e("AromaPlaylist", "Foreground service could not start", e);
+            PlaylistStore.status(this, "שגיאת הפעלת שירות: " + e.getClass().getSimpleName()
+                    + (e.getMessage() == null ? "" : " • " + e.getMessage()));
             stopSelf();
             return START_NOT_STICKY;
         }
         listening = true;
+        PlaylistStore.status(this, "שירות ההאזנה פועל, מפעילה מיקרופון…");
         audioThread = new Thread(this::audioLoop, "Aroma-Audio");
         audioThread.start();
         return START_NOT_STICKY;
@@ -68,17 +72,33 @@ public class ListenService extends Service {
             if (ar.getState() != AudioRecord.STATE_INITIALIZED)
                 throw new IllegalStateException("לא ניתן להפעיל את המיקרופון");
             ar.startRecording();
+            if (ar.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING)
+                throw new IllegalStateException("המיקרופון לא התחיל להקליט");
+            PlaylistStore.status(this, "המיקרופון פועל, מאזינה לשיר…");
             byte[] buffer = new byte[Math.max(4096, min)];
             while (listening) {
                 ByteArrayOutputStream captured = new ByteArrayOutputStream(WINDOW_BYTES);
+                int peak = 0;
                 while (listening && captured.size() < WINDOW_BYTES) {
                     int count = ar.read(buffer, 0,
                             Math.min(buffer.length, WINDOW_BYTES - captured.size()));
-                    if (count > 0) captured.write(buffer, 0, count);
-                    else if (count < 0) throw new IllegalStateException("AudioRecord: " + count);
+                    if (count > 0) {
+                        captured.write(buffer, 0, count);
+                        for (int n = 0; n + 1 < count; n += 2) {
+                            int sample = (short) ((buffer[n] & 255) | (buffer[n + 1] << 8));
+                            peak = Math.max(peak, Math.abs(sample));
+                        }
+                    } else if (count < 0 && listening) {
+                        throw new IllegalStateException("AudioRecord: " + count);
+                    }
                 }
                 if (!listening) break;
+                if (peak < 200) {
+                    PlaylistStore.status(this, "לא נקלטת מוזיקה במיקרופון. בדוק עוצמת שמע והרשאות.");
+                    continue;
+                }
                 if (recognitionBusy.compareAndSet(false, true)) {
+                    PlaylistStore.status(this, "נקלט צליל, מנסה לזהות שיר…");
                     File sample = File.createTempFile("aroma_", ".pcm", getCacheDir());
                     try (FileOutputStream stream = new FileOutputStream(sample)) {
                         captured.writeTo(stream);
@@ -90,7 +110,8 @@ public class ListenService extends Service {
             }
         } catch (Exception error) {
             Log.e("AromaPlaylist", "Audio loop failed", error);
-            PlaylistStore.status(this, "שגיאת הקלטה: " + error.getMessage());
+            if (listening) PlaylistStore.status(this, "שגיאת הקלטה: " + error.getClass().getSimpleName()
+                    + (error.getMessage() == null ? "" : " • " + error.getMessage()));
         } finally {
             AudioRecord ar = recorder;
             recorder = null;
@@ -109,12 +130,13 @@ public class ListenService extends Service {
             String output = worker.callAttr("recognize_pcm_file", sample.getAbsolutePath()).toString();
             JSONObject song = new JSONObject(output);
             String status = song.optString("status");
+            if (!listening) return;
             if ("match".equals(status)) PlaylistStore.add(this, song);
-            else if ("no_match".equals(status)) PlaylistStore.status(this, "מאזינה… עדיין אין זיהוי");
+            else if ("no_match".equals(status)) PlaylistStore.status(this, "מוזיקה נקלטה, אבל השיר עדיין לא זוהה");
             else PlaylistStore.status(this, "זיהוי נכשל: " + song.optString("message", "שגיאה לא ידועה"));
         } catch (Exception error) {
             Log.e("AromaPlaylist", "Recognition failed", error);
-            PlaylistStore.status(this, "שגיאת זיהוי: " + error.getMessage());
+            if (listening) PlaylistStore.status(this, "שגיאת זיהוי: " + error.getMessage());
         } finally {
             if (!sample.delete()) Log.w("AromaPlaylist", "Could not delete temporary sample");
             recognitionBusy.set(false);
