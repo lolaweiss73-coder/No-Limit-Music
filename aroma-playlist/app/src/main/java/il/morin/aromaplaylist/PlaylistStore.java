@@ -53,6 +53,12 @@ final class PlaylistStore {
     static String lastArtist(Context context) {
         return prefs(context).getString("last_artist", "");
     }
+    /** Mark each explicit listening start as a new session, preserving all saved tracks. */
+    static synchronized void beginSession(Context context) {
+        SharedPreferences p = prefs(context);
+        p.edit().putLong("session_id", p.getLong("session_id", 0L) + 1L).apply();
+    }
+
     static synchronized void add(Context context, JSONObject song) throws JSONException {
         String title = song.optString("title", "").trim();
         if (title.isEmpty()) return;
@@ -60,27 +66,29 @@ final class PlaylistStore {
         String key = song.optString("key", title + ":" + artist);
         long now = System.currentTimeMillis();
         JSONArray list = all(context);
-        // Shazam may alternate between different recording IDs for the same
-        // audible song (e.g. studio / live / remaster / radio edit).
-        // Scan recent entries, not just the last one, to catch A/B/A flips.
+        // Long remixes have no fixed duration; track matching spans the entire
+        // listening session. One spurious intervening Shazam hit (A/B/A) is
+        // not evidence that the original song started playing again.
+        long sessionId = prefs(context).getLong("session_id", 0L);
+        int differentSavedSongs = 0;
         for (int i = list.length() - 1; i >= 0; i--) {
             JSONObject previous = list.optJSONObject(i);
             if (previous == null) continue;
-            long addedAt = previous.optLong("addedAt");
-            if (!SongIdentity.isWithinRepeatWindow(now, addedAt)) {
-                if (addedAt > 0 && addedAt <= now) break;
-                continue;
-            }
-            if (SongIdentity.isSameRecording(
-                    title, artist, key,
+            if (previous.optLong("session_id", -1L) != sessionId) break;
+            if (SongIdentity.isSameRecording(title, artist, key,
                     previous.optString("title"), previous.optString("artist"),
                     previous.optString("key"))) {
-                prefs(context).edit()
-                        .putString("last_title", previous.optString("title"))
-                        .putString("last_artist", previous.optString("artist")).apply();
-                status(context, "כבר נשמר: " + previous.optString("title"));
-                return;
+                if (SongIdentity.shouldSuppressRepeat(
+                        now, previous.optLong("addedAt"), differentSavedSongs)) {
+                    prefs(context).edit()
+                            .putString("last_title", previous.optString("title"))
+                            .putString("last_artist", previous.optString("artist")).apply();
+                    status(context, "כבר נשמר: " + previous.optString("title"));
+                    return;
+                }
+                break;
             }
+            differentSavedSongs++;
         }
         JSONObject saved = new JSONObject();
         saved.put("title", title);
@@ -88,6 +96,7 @@ final class PlaylistStore {
         saved.put("key", key);
         saved.put("url", song.optString("url"));
         saved.put("addedAt", now);
+        saved.put("session_id", sessionId);
         list.put(saved);
         prefs(context).edit().putString("tracks", list.toString())
                 .putString("last_title", title).putString("last_artist", artist).apply();

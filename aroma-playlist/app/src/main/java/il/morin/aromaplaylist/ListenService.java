@@ -52,6 +52,7 @@ public class ListenService extends Service {
             return START_NOT_STICKY;
         }
         listening = true;
+        PlaylistStore.beginSession(this);
         PlaylistStore.setListening(this, true);
         PlaylistStore.status(this, "שירות ההאזנה פועל, מפעילה מיקרופון…");
         audioThread = new Thread(this::audioLoop, "Aroma-Audio");

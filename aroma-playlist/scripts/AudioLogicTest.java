@@ -31,7 +31,17 @@ public final class AudioLogicTest {
         check(SongIdentity.isWithinRepeatWindow(now, now - 200_000L),
                 "Recently recognized item should deduplicate");
         check(!SongIdentity.isWithinRepeatWindow(now, now - 400_000L),
-                "A song replayed much later should be saved again");
+                "Old fixed window has expired");
+        check(SongIdentity.shouldSuppressRepeat(now, now - 2_100_000L, 0),
+                "35-minute remix should not be duplicated");
+        check(SongIdentity.shouldSuppressRepeat(now, now - 2_100_000L, 1),
+                "A/B/A false recognition should not duplicate A");
+        check(SongIdentity.shouldSuppressRepeat(now, now - 120_000L, 2),
+                "Short repeats should still be suppressed");
+        check(!SongIdentity.shouldSuppressRepeat(now, now - 900_000L, 2),
+                "Real repeat after two different tracks and elapsed guard should be allowed");
+        check(!SongIdentity.shouldSuppressRepeat(now, now - 900_000L, 4),
+                "Repeat after four different songs should be allowed");
 
         byte[] silence = new byte[4096];
         float[] silent = AudioSpectrum.analyze(silence, silence.length);
@@ -44,7 +54,7 @@ public final class AudioLogicTest {
                 "Low-frequency audio should excite lower spectrum bands");
         check(avg(high, 13, 18) > avg(high, 0, 9),
                 "High-frequency audio should excite higher spectrum bands");
-        System.out.println("PASS: version deduplication and live frequency-meter logic");
+        System.out.println("PASS: long-remix deduplication, A/B/A handling, confirmed replays and frequency meter");
     }
 
     private static byte[] sine(double frequency) {

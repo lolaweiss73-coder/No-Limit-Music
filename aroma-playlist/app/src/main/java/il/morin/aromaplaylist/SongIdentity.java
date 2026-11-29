@@ -7,6 +7,15 @@ import java.util.regex.Pattern;
 /** Compare a song independently of Shazam's recording/version-specific IDs. */
 final class SongIdentity {
     private static final long REPEAT_WINDOW_MS = 270_000L;
+    /**
+     * Do not use elapsed time alone to end duplicate protection for long remixes.
+     * Require two distinct recognized intervening tracks, plus the short guard.
+     * A replay immediately following the original may be intentionally omitted.
+     */
+    static boolean shouldSuppressRepeat(long now, long savedAt, int differentSongsAfter) {
+        return differentSongsAfter < 2 || isWithinRepeatWindow(now, savedAt);
+    }
+
     // Only remove editorial descriptions of recordings, not arbitrary title brackets.
     private static final Pattern VERSION_WORDS = Pattern.compile(
             "\\b(?:remaster(?:ed)?|remix|mix|live|radio|edit|acoustic|instrumental|demo|" +

@@ -20,3 +20,13 @@ With Android SDK, JDK 17, Gradle 8.9, and Python 3.11:
 gradle -p aroma-playlist :app:assembleRelease
 ```
 CI workflow: `.github/workflows/aroma-playlist.yml` in the parent repository. CI archives an **unsigned** `aroma-playlist-release-unsigned` artifact for offline signing, and publishes the Android `apksigner` CLI. Keep the release PKCS#12 keystore and its password secure and separate from the public repository. Sign all future releases with the same key for in-place updates. Never commit the private key or password to GitHub. If migrating from a debug-signed install, export the playlist and uninstall the debug build first because the signing certificates differ.
+
+## Long-remix duplicate protection (v0.1.4)
+Repeated Shazam hits are now compared throughout a single listening session,
+not just a fixed 4.5-minute time window. Even a 35-minute remix with repeated
+recognition adds only one entry while no two distinct songs have been saved.
+A/B/A alternation after one false positive also stays deduplicated.
+A genuine repeat becomes eligible after two different recognized tracks and
+the original short guard time, or when the user starts a new session.
+Intentional back-to-back repeats can therefore be omitted.
+Updating preserves the playlist from earlier releases.
