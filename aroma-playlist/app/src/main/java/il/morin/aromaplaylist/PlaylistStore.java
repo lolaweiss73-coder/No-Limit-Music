@@ -18,6 +18,41 @@ final class PlaylistStore {
     static String statusText(Context context) {
         return prefs(context).getString("status", "מוכן להאזנה");
     }
+    static void setListening(Context context, boolean active) {
+        prefs(context).edit().putBoolean("listening", active).apply();
+        if (!active) setSpectrum(context, new float[18]);
+    }
+    static boolean isListening(Context context) {
+        return prefs(context).getBoolean("listening", false);
+    }
+    static void setSpectrum(Context context, float[] bands) {
+        StringBuilder encoded = new StringBuilder();
+        for (int i = 0; i < bands.length; i++) {
+            if (i > 0) encoded.append(',');
+            encoded.append(Math.round(Math.max(0f, Math.min(1f, bands[i])) * 100f));
+        }
+        prefs(context).edit().putString("spectrum", encoded.toString())
+                .putLong("spectrum_at", System.currentTimeMillis()).apply();
+    }
+    static float[] spectrum(Context context) {
+        float[] values = new float[18];
+        if (!isListening(context) ||
+                System.currentTimeMillis() - prefs(context).getLong("spectrum_at", 0L) > 1500L)
+            return values;
+        String encoded = prefs(context).getString("spectrum", "");
+        String[] parts = encoded.split(",");
+        for (int i = 0; i < Math.min(values.length, parts.length); i++) {
+            try { values[i] = Math.max(0f, Math.min(1f, Integer.parseInt(parts[i]) / 100f)); }
+            catch (NumberFormatException ignored) {}
+        }
+        return values;
+    }
+    static String lastTitle(Context context) {
+        return prefs(context).getString("last_title", "");
+    }
+    static String lastArtist(Context context) {
+        return prefs(context).getString("last_artist", "");
+    }
     static synchronized void add(Context context, JSONObject song) throws JSONException {
         String title = song.optString("title", "").trim();
         if (title.isEmpty()) return;
@@ -40,7 +75,10 @@ final class PlaylistStore {
                     title, artist, key,
                     previous.optString("title"), previous.optString("artist"),
                     previous.optString("key"))) {
-                status(context, "כבר נשמר: " + title + " (זיהוי חוזר או גרסה אחרת)");
+                prefs(context).edit()
+                        .putString("last_title", previous.optString("title"))
+                        .putString("last_artist", previous.optString("artist")).apply();
+                status(context, "כבר נשמר: " + previous.optString("title"));
                 return;
             }
         }
@@ -51,7 +89,8 @@ final class PlaylistStore {
         saved.put("url", song.optString("url"));
         saved.put("addedAt", now);
         list.put(saved);
-        prefs(context).edit().putString("tracks", list.toString()).apply();
+        prefs(context).edit().putString("tracks", list.toString())
+                .putString("last_title", title).putString("last_artist", artist).apply();
         status(context, "זוהה: " + title + " • " + artist);
     }
     static synchronized JSONArray all(Context context) {
@@ -60,7 +99,8 @@ final class PlaylistStore {
         catch (JSONException e) { return new JSONArray(); }
     }
     static synchronized void clear(Context context) {
-        prefs(context).edit().putString("tracks", "[]").putString("status", "הרשימה נוקתה").apply();
+        prefs(context).edit().putString("tracks", "[]").putString("status", "הרשימה נוקתה")
+                .remove("last_title").remove("last_artist").apply();
     }
     static String text(Context context) {
         JSONArray arr = all(context);
