@@ -25,11 +25,22 @@ final class PlaylistStore {
         String key = song.optString("key", title + ":" + artist);
         long now = System.currentTimeMillis();
         JSONArray list = all(context);
-        if (list.length() > 0) {
-            JSONObject previous = list.optJSONObject(list.length() - 1);
-            if (previous != null && key.equals(previous.optString("key"))
-                    && now - previous.optLong("addedAt") < 240000L) {
-                status(context, "ממשיך להתנגן: " + title);
+        // Shazam may alternate between different recording IDs for the same
+        // audible song (e.g. studio / live / remaster / radio edit).
+        // Scan recent entries, not just the last one, to catch A/B/A flips.
+        for (int i = list.length() - 1; i >= 0; i--) {
+            JSONObject previous = list.optJSONObject(i);
+            if (previous == null) continue;
+            long addedAt = previous.optLong("addedAt");
+            if (!SongIdentity.isWithinRepeatWindow(now, addedAt)) {
+                if (addedAt > 0 && addedAt <= now) break;
+                continue;
+            }
+            if (SongIdentity.isSameRecording(
+                    title, artist, key,
+                    previous.optString("title"), previous.optString("artist"),
+                    previous.optString("key"))) {
+                status(context, "כבר נשמר: " + title + " (זיהוי חוזר או גרסה אחרת)");
                 return;
             }
         }
