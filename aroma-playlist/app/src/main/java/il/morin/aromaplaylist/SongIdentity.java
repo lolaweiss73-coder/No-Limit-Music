@@ -6,7 +6,7 @@ import java.util.regex.Pattern;
 
 /** Compare a song independently of Shazam's recording/version-specific IDs. */
 final class SongIdentity {
-    private static final long REPEAT_WINDOW_MS = 8L * 60L * 1000L;
+    private static final long REPEAT_WINDOW_MS = 270_000L;
     // Only remove editorial descriptions of recordings, not arbitrary title brackets.
     private static final Pattern VERSION_WORDS = Pattern.compile(
             "\\b(?:remaster(?:ed)?|remix|mix|live|radio|edit|acoustic|instrumental|demo|" +
