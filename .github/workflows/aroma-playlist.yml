@@ -29,6 +29,16 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Test track matching and frequency meter
+        run: |
+          set -euo pipefail
+          JDIR="$RUNNER_TEMP/aroma-logic"
+          mkdir -p "$JDIR"
+          javac -encoding UTF-8 -d "$JDIR" \
+            aroma-playlist/app/src/main/java/il/morin/aromaplaylist/SongIdentity.java \
+            aroma-playlist/app/src/main/java/il/morin/aromaplaylist/AudioSpectrum.java \
+            aroma-playlist/scripts/AudioLogicTest.java
+          java -cp "$JDIR" il.morin.aromaplaylist.AudioLogicTest
       - name: Build production release APK (unsigned)
         run: gradle -p aroma-playlist :app:assembleRelease --stacktrace --no-daemon
       - name: Zipalign unsigned release for offline signing
@@ -53,6 +63,15 @@ jobs:
           path: aroma-playlist/app/build/outputs/apk/release/aroma-release-aligned-unsigned.apk
           if-no-files-found: error
           retention-days: 30
+      - name: Compile emulator-only x86_64 Release (never published)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sed -i "s/abiFilters 'arm64-v8a', 'armeabi-v7a'/abiFilters 'x86_64'/" aroma-playlist/app/build.gradle
+          gradle -p aroma-playlist :app:assembleRelease --no-daemon
+          ZIPALIGN="$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -type f -name zipalign | sort -V | tail -1)"
+          APK="$(find aroma-playlist/app/build/outputs/apk/release -maxdepth 1 -name '*unsigned.apk' | head -1)"
+          "$ZIPALIGN" -p -f 4 "$APK" aroma-playlist/app/build/outputs/apk/release/aroma-emulator-aligned-unsigned.apk
       - name: Enable emulator hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
