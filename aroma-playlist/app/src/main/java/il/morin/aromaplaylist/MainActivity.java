@@ -120,20 +120,25 @@ public class MainActivity extends Activity {
     private void startListening() {
         if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
+            PlaylistStore.status(this, "נדרשת הרשאה למיקרופון, אנא אשר");
+            refresh();
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 42);
             return;
         }
-        if (Build.VERSION.SDK_INT >= 33 &&
-                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                    != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 43);
-            return;
-        }
-        Intent intent = new Intent(this, ListenService.class);
-        if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent);
-        else startService(intent);
-        PlaylistStore.status(this, "האזנה התחילה, אפשר לכבות את המסך");
+        // POST_NOTIFICATIONS is optional for microphone foreground services.
+        // Do not block listening if the user declined notification permission.
+        PlaylistStore.status(this, "מפעילה את המיקרופון…");
         refresh();
+        try {
+            Intent intent = new Intent(this, ListenService.class);
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent);
+            else startService(intent);
+        } catch (RuntimeException failure) {
+            String detail = failure.getMessage();
+            if (detail == null || detail.isEmpty()) detail = failure.getClass().getSimpleName();
+            PlaylistStore.status(this, "לא ניתן להפעיל האזנה: " + detail);
+            refresh();
+        }
     }
     private void stopListening() {
         stopService(new Intent(this, ListenService.class));
@@ -142,10 +147,11 @@ public class MainActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         super.onRequestPermissionsResult(code, perms, results);
+        if (code != 42) return;
         if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
             startListening();
         } else {
-            PlaylistStore.status(this, "נדרשת הרשאת מיקרופון כדי לזהות שירים");
+            PlaylistStore.status(this, "אין גישה למיקרופון. אפשר להעניק הרשאה בהגדרות האפליקציה.");
             refresh();
         }
     }
