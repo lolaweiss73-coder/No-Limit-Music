@@ -171,7 +171,7 @@ public class ListenService extends Service {
         PendingIntent pi = PendingIntent.getActivity(this, 0, open, flags);
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
-        return builder.setContentTitle("SetCatch מאזינה")
+        return builder.setContentTitle("MusiMine מאזינה")
                 .setContentText("זיהוי שירים ברצף. פתח כדי לעצור.")
                 .setSmallIcon(android.R.drawable.ic_btn_speak_now)
                 .setOngoing(true).setContentIntent(pi).build();

@@ -8,7 +8,7 @@
     <uses-feature android:name="android.hardware.microphone" android:required="true" />
     <application
         android:name="com.chaquo.python.android.PyApplication"
-        android:label="SetCatch"
+        android:label="MusiMine"
         android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:supportsRtl="true">

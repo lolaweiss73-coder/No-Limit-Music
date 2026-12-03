@@ -38,7 +38,10 @@ Updating preserves the playlist from earlier releases.
 - Late recognition results from a stopped or superseded session cannot write to another playlist.
 - Deletion and clearing require confirmation. Deleting the last list creates an empty replacement.
 
-## SetCatch / playlist cleanup (v0.1.6)
-- Display name changed to SetCatch; application ID and signing requirements unchanged.
+## MusiMine / playlist cleanup (v0.1.6)
+- Display name changed to MusiMine; application ID and signing requirements unchanged.
 - Manual cleanup scans only the selected playlist and previews all duplicate entries before confirmation. Preserves first occurrence, ordering, and other playlists. Undo is available until the cleaned list changes.
 - Pure local PlaylistDeduplicator API is separate from recording and persistent storage. No external service, API key, or Internet required for cleanup.
+
+## MusiMine (v0.1.7)
+- Approved brand name is MusiMine. No change to application ID, signing identity or stored playlists.

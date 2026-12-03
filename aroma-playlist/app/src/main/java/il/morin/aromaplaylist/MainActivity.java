@@ -74,7 +74,7 @@ public class MainActivity extends Activity {
         scroll.addView(root);
         setContentView(scroll);
 
-        TextView header = text("♫  SetCatch", 27, TEXT, true);
+        TextView header = text("♫  MusiMine", 27, TEXT, true);
         root.addView(header);
         root.addView(space(6));
         root.addView(text("המוזיקה שמסביבך הופכת לפלייליסט", 14, MUTED, false));
