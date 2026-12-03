@@ -43,6 +43,23 @@ public final class AudioLogicTest {
         check(!SongIdentity.shouldSuppressRepeat(now, now - 900_000L, 4),
                 "Repeat after four different songs should be allowed");
 
+        java.util.List<String[]> input = java.util.Arrays.asList(
+                new String[]{"Heroes", "David Bowie", "a"},
+                new String[]{"Other", "Artist", "b"},
+                new String[]{"Heroes (Remix)", "David Bowie", "c"},
+                new String[]{"Heroes", "The Wallflowers", "d"},
+                new String[]{"Heroes", "David Bowie", "a"});
+        PlaylistDeduplicator.Identity<String[]> identity = new PlaylistDeduplicator.Identity<String[]>() {
+            public String title(String[] a) { return a[0]; }
+            public String artist(String[] a) { return a[1]; }
+            public String key(String[] a) { return a[2]; }
+        };
+        PlaylistDeduplicator.Result<String[]> cleanup = PlaylistDeduplicator.clean(input, identity);
+        check(cleanup.kept.size() == 3 && cleanup.removed.size() == 2, "Cleanup must remove separated duplicates and preserve covers");
+        check(cleanup.kept.get(0) == input.get(0) && cleanup.kept.get(1) == input.get(1)
+                && cleanup.kept.get(2) == input.get(3), "Cleanup must retain original order and first occurrence");
+        check(input.size() == 5, "Preview must not mutate source");
+        check(PlaylistDeduplicator.clean(cleanup.kept, identity).removed.isEmpty(), "Cleanup must be idempotent");
         byte[] silence = new byte[4096];
         float[] silent = AudioSpectrum.analyze(silence, silence.length);
         check(silent.length == AudioSpectrum.BARS, "Expected 18 frequency bars");

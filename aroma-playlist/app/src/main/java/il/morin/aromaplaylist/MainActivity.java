@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
     private TextView lastArtistView;
     private TextView countView;
     private TextView listView;
-    private Button toggleButton, selectButton, newButton, manageButton;
+    private Button toggleButton, selectButton, newButton, manageButton, cleanupButton;
     private AudioMeterView meter;
     private boolean previousActive;
     private int lastCount = -1;
@@ -74,7 +74,7 @@ public class MainActivity extends Activity {
         scroll.addView(root);
         setContentView(scroll);
 
-        TextView header = text("♫  Aroma Playlist", 27, TEXT, true);
+        TextView header = text("♫  SetCatch", 27, TEXT, true);
         root.addView(header);
         root.addView(space(6));
         root.addView(text("המוזיקה שמסביבך הופכת לפלייליסט", 14, MUTED, false));
@@ -107,6 +107,9 @@ public class MainActivity extends Activity {
         root.addView(playlistActions);
         newButton.setOnClickListener(v -> editName(false));
         manageButton.setOnClickListener(v -> managePlaylist());
+        cleanupButton = button("הסר כפילויות", CARD, AQUA);
+        root.addView(cleanupButton, fullWidth(45));
+        cleanupButton.setOnClickListener(v -> previewCleanup());
         root.addView(space(14));
 
         LinearLayout meterCard = card();
@@ -202,11 +205,33 @@ public class MainActivity extends Activity {
         dialog.show();
     }
 
+    private void previewCleanup() {
+        if (PlaylistStore.isListening(this)) { toast("יש לעצור האזנה לפני ניקוי"); return; }
+        PlaylistStore.Cleanup plan = PlaylistStore.previewCleanup(this);
+        if (plan == null) { toast("לא ניתן לקרוא את הפלייליסט"); return; }
+        if (plan.removed.isEmpty()) { toast("לא נמצאו כפילויות"); return; }
+        String[] names = plan.removed.toArray(new String[0]);
+        new AlertDialog.Builder(this)
+                .setTitle("נמצאו " + names.length + " כפילויות")
+                .setItems(names, null)
+                .setNegativeButton("ביטול", null)
+                .setPositiveButton("הסר כפילויות", (d, w) -> {
+                    if (PlaylistStore.applyCleanup(this, plan)) {
+                        lastCount = -1; refresh();
+                        toast("הוסרו " + names.length + " כפילויות");
+                    } else toast("הרשימה השתנתה; יש לסרוק שוב");
+                }).show();
+    }
+
     private void managePlaylist() {
         new AlertDialog.Builder(this).setTitle(PlaylistStore.name(this))
-                .setItems(new String[]{"שינוי שם", "ייצוא הרשימה", "מחיקת פלייליסט"}, (d, which) -> {
+                .setItems(new String[]{"שינוי שם", "ייצוא הרשימה", "בטל ניקוי כפילויות אחרון", "מחיקת פלייליסט"}, (d, which) -> {
                     if (which == 0) editName(true);
                     else if (which == 1) sharePlaylist();
+                    else if (which == 2) {
+                        if (PlaylistStore.undoCleanup(this)) { lastCount = -1; refresh(); }
+                        else toast("אין ניקוי לביטול או שהרשימה השתנתה מאז");
+                    }
                     else new AlertDialog.Builder(this).setTitle("מחיקת פלייליסט")
                             .setMessage("למחוק לצמיתות את " + PlaylistStore.name(this) + "?")
                             .setNegativeButton("ביטול", null).setPositiveButton("מחק", (dd, w) -> {
@@ -286,6 +311,7 @@ public class MainActivity extends Activity {
         selectButton.setEnabled(!active);
         newButton.setEnabled(!active);
         manageButton.setEnabled(!active);
+        cleanupButton.setEnabled(!active);
         String playlistId = PlaylistStore.selectedId(this);
         String playlistName = PlaylistStore.name(this);
         if (!playlistId.equals(lastPlaylistId) || !playlistName.equals(lastPlaylistName)) {

@@ -37,3 +37,8 @@ Updating preserves the playlist from earlier releases.
 - New recognitions deduplicate against the entire selected playlist, across sessions, using the existing recording/title normalization. A track can appear in another playlist. Existing duplicate entries are not retroactively removed.
 - Late recognition results from a stopped or superseded session cannot write to another playlist.
 - Deletion and clearing require confirmation. Deleting the last list creates an empty replacement.
+
+## SetCatch / playlist cleanup (v0.1.6)
+- Display name changed to SetCatch; application ID and signing requirements unchanged.
+- Manual cleanup scans only the selected playlist and previews all duplicate entries before confirmation. Preserves first occurrence, ordering, and other playlists. Undo is available until the cleaned list changes.
+- Pure local PlaylistDeduplicator API is separate from recording and persistent storage. No external service, API key, or Internet required for cleanup.

@@ -109,7 +109,8 @@ final class PlaylistStore {
             updated.put(entry(UUID.randomUUID().toString(), "הפלייליסט שלי"));
         String next = updated.optJSONObject(0).optString("id");
         SharedPreferences.Editor e = prefs(c).edit().putString("playlist_index", updated.toString())
-                .putString("selected_playlist", next).remove(tracksKey(id));
+                .putString("selected_playlist", next).remove(tracksKey(id))
+                .remove("cleanup_backup_" + id).remove("cleanup_result_" + id);
         resetLast(e); e.apply(); return true;
     }
     static synchronized void status(Context context, String message) {
@@ -203,9 +204,58 @@ final class PlaylistStore {
         try { return new JSONArray(stored); }
         catch (JSONException e) { return new JSONArray(); }
     }
+    static final class Cleanup {
+        final String id, original, cleaned;
+        final ArrayList<String> removed;
+        Cleanup(String id, String original, String cleaned, ArrayList<String> removed) {
+            this.id = id; this.original = original; this.cleaned = cleaned; this.removed = removed;
+        }
+    }
+    static synchronized Cleanup previewCleanup(Context c) {
+        String id = selectedId(c);
+        String original = prefs(c).getString(tracksKey(id), "[]");
+        JSONArray source;
+        try { source = new JSONArray(original); }
+        catch (JSONException e) { return null; }
+        ArrayList<Object> items = new ArrayList<>();
+        for (int i = 0; i < source.length(); i++) items.add(source.opt(i));
+        PlaylistDeduplicator.Result<Object> result = PlaylistDeduplicator.clean(items,
+            new PlaylistDeduplicator.Identity<Object>() {
+                public String title(Object o) { return o instanceof JSONObject ? ((JSONObject)o).optString("title") : ""; }
+                public String artist(Object o) { return o instanceof JSONObject ? ((JSONObject)o).optString("artist") : ""; }
+                public String key(Object o) { return o instanceof JSONObject ? ((JSONObject)o).optString("key") : ""; }
+            });
+        JSONArray cleaned = new JSONArray();
+        for (Object o : result.kept) cleaned.put(o);
+        ArrayList<String> names = new ArrayList<>();
+        for (Object o : result.removed) {
+            JSONObject song = (JSONObject)o;
+            names.add(song.optString("title") + " • " + song.optString("artist"));
+        }
+        return new Cleanup(id, original, cleaned.toString(), names);
+    }
+    static synchronized boolean applyCleanup(Context c, Cleanup plan) {
+        if (plan == null || isListening(c) || !selectedId(c).equals(plan.id)
+                || !prefs(c).getString(tracksKey(plan.id), "[]").equals(plan.original)) return false;
+        if (plan.removed.isEmpty()) return true;
+        return prefs(c).edit().putString(tracksKey(plan.id), plan.cleaned)
+                .putString("cleanup_backup_" + plan.id, plan.original)
+                .putString("cleanup_result_" + plan.id, plan.cleaned)
+                .putString("status", "הוסרו " + plan.removed.size() + " כפילויות").commit();
+    }
+    static synchronized boolean undoCleanup(Context c) {
+        String id = selectedId(c);
+        SharedPreferences p = prefs(c);
+        String before = p.getString("cleanup_backup_" + id, null);
+        String after = p.getString("cleanup_result_" + id, null);
+        if (isListening(c) || before == null || !p.getString(tracksKey(id), "[]").equals(after)) return false;
+        return p.edit().putString(tracksKey(id), before).remove("cleanup_backup_" + id)
+                .remove("cleanup_result_" + id).putString("status", "הניקוי בוטל").commit();
+    }
     static synchronized void clear(Context context) {
         if (isListening(context)) return;
         prefs(context).edit().putString(tracksKey(selectedId(context)), "[]").putString("status", "הרשימה נוקתה")
+                .remove("cleanup_backup_" + selectedId(context)).remove("cleanup_result_" + selectedId(context))
                 .remove("last_title").remove("last_artist").apply();
     }
     static synchronized String text(Context context) {

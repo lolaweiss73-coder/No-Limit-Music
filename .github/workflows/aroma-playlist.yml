@@ -36,6 +36,7 @@ jobs:
           mkdir -p "$JDIR"
           javac -encoding UTF-8 -d "$JDIR" \
             aroma-playlist/app/src/main/java/il/morin/aromaplaylist/SongIdentity.java \
+            aroma-playlist/app/src/main/java/il/morin/aromaplaylist/PlaylistDeduplicator.java \
             aroma-playlist/app/src/main/java/il/morin/aromaplaylist/AudioSpectrum.java \
             aroma-playlist/scripts/AudioLogicTest.java
           java -cp "$JDIR" il.morin.aromaplaylist.AudioLogicTest
