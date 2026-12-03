@@ -4,19 +4,23 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Local, independently replaceable cleanup API. No storage, UI or network dependencies. */
-final class PlaylistDeduplicator {
-    interface Identity<T> {
+public final class PlaylistDeduplicator {
+    public interface Identity<T> {
         String title(T item);
         String artist(T item);
         String key(T item);
     }
-    static final class Result<T> {
-        final List<T> kept;
-        final List<T> removed;
+    public static final class Result<T> {
+        public final List<T> kept;
+        public final List<T> removed;
         Result(List<T> kept, List<T> removed) { this.kept = kept; this.removed = removed; }
     }
     private PlaylistDeduplicator() {}
-    static <T> Result<T> clean(List<T> source, Identity<T> identity) {
+    /** Return a new list; never mutate the input. */
+    public static <T> List<T> cleanList(List<T> source, Identity<T> identity) {
+        return clean(source, identity).kept;
+    }
+    public static <T> Result<T> clean(List<T> source, Identity<T> identity) {
         List<T> kept = new ArrayList<>(), removed = new ArrayList<>();
         for (T candidate : source) {
             boolean duplicate = false;

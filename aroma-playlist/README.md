@@ -45,3 +45,6 @@ Updating preserves the playlist from earlier releases.
 
 ## MusiMine (v0.1.7)
 - Approved brand name is MusiMine. No change to application ID, signing identity or stored playlists.
+
+## MusiMine 0.1.8: separately compiled playlist-cleaner library
+The pure Java module `playlist-cleaner` has no Android, JSON, network or external library dependencies. The app consumes the module as a Gradle project dependency. Standalone compile with JDK 17: `bash aroma-playlist/playlist-cleaner/build.sh`, which writes `playlist-cleaner/build/standalone/playlist-cleaner.jar`. Its public API is `PlaylistDeduplicator.cleanList(List<T>, Identity<T>) -> List<T>`; `clean` additionally returns removed items for preview. Identity is supplied via title/artist/key adapter. Original input and ordering are preserved. The matching helper SongIdentity is shared with live recognition; changes confined to the cleanup class do not modify live detection. A new app build is needed to ship changed JAR code to Android; the JAR can be developed/tested alone without recompiling the app. CI compiles and tests the independent JAR before the APK and exports it as its own artifact.

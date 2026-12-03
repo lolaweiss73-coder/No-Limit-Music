@@ -34,12 +34,18 @@ jobs:
           set -euo pipefail
           JDIR="$RUNNER_TEMP/aroma-logic"
           mkdir -p "$JDIR"
-          javac -encoding UTF-8 -d "$JDIR" \
-            aroma-playlist/app/src/main/java/il/morin/aromaplaylist/SongIdentity.java \
-            aroma-playlist/app/src/main/java/il/morin/aromaplaylist/PlaylistDeduplicator.java \
+          bash aroma-playlist/playlist-cleaner/build.sh "$JDIR/cleaner"
+          javac -encoding UTF-8 -cp "$JDIR/cleaner/playlist-cleaner.jar" -d "$JDIR" \
             aroma-playlist/app/src/main/java/il/morin/aromaplaylist/AudioSpectrum.java \
             aroma-playlist/scripts/AudioLogicTest.java
-          java -cp "$JDIR" il.morin.aromaplaylist.AudioLogicTest
+          java -cp "$JDIR:$JDIR/cleaner/playlist-cleaner.jar" il.morin.aromaplaylist.AudioLogicTest
+      - name: Archive standalone playlist cleanup JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: musimine-playlist-cleaner
+          path: ${{ runner.temp }}/aroma-logic/cleaner/playlist-cleaner.jar
+          if-no-files-found: error
+          retention-days: 30
       - name: Build production release APK (unsigned)
         run: gradle -p aroma-playlist :app:assembleRelease --stacktrace --no-daemon
       - name: Zipalign unsigned release for offline signing

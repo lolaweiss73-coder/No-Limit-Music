@@ -7,3 +7,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = 'AromaPlaylist'
 include ':app'
+
+include ':playlist-cleaner'

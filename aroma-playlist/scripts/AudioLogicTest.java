@@ -59,6 +59,7 @@ public final class AudioLogicTest {
         check(cleanup.kept.get(0) == input.get(0) && cleanup.kept.get(1) == input.get(1)
                 && cleanup.kept.get(2) == input.get(3), "Cleanup must retain original order and first occurrence");
         check(input.size() == 5, "Preview must not mutate source");
+        check(PlaylistDeduplicator.cleanList(input, identity).size() == 3, "Public list-in/list-out API");
         check(PlaylistDeduplicator.clean(cleanup.kept, identity).removed.isEmpty(), "Cleanup must be idempotent");
         byte[] silence = new byte[4096];
         float[] silent = AudioSpectrum.analyze(silence, silence.length);
