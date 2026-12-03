@@ -34,6 +34,8 @@ public class ListenService extends Service {
     private volatile boolean listening;
     private volatile AudioRecord recorder;
     private Thread audioThread;
+    private long sessionId;
+    private String playlistId;
     private final ExecutorService recognizeExecutor = Executors.newSingleThreadExecutor();
     private final AtomicBoolean recognitionBusy = new AtomicBoolean(false);
 
@@ -52,7 +54,8 @@ public class ListenService extends Service {
             return START_NOT_STICKY;
         }
         listening = true;
-        PlaylistStore.beginSession(this);
+        playlistId = PlaylistStore.selectedId(this);
+        sessionId = PlaylistStore.beginSession(this);
         PlaylistStore.setListening(this, true);
         PlaylistStore.status(this, "שירות ההאזנה פועל, מפעילה מיקרופון…");
         audioThread = new Thread(this::audioLoop, "Aroma-Audio");
@@ -141,7 +144,7 @@ public class ListenService extends Service {
             JSONObject song = new JSONObject(output);
             String status = song.optString("status");
             if (!listening) return;
-            if ("match".equals(status)) PlaylistStore.add(this, song);
+            if ("match".equals(status)) PlaylistStore.add(this, song, sessionId, playlistId);
             else if ("no_match".equals(status)) PlaylistStore.status(this, "מוזיקה נקלטה, אבל השיר עדיין לא זוהה");
             else PlaylistStore.status(this, "זיהוי נכשל: " + song.optString("message", "שגיאה לא ידועה"));
         } catch (Exception error) {

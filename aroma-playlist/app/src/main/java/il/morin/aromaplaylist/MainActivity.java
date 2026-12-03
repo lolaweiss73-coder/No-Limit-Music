@@ -2,6 +2,10 @@ package il.morin.aromaplaylist;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.widget.EditText;
+import android.widget.Toast;
+import java.util.ArrayList;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -36,10 +40,11 @@ public class MainActivity extends Activity {
     private TextView lastArtistView;
     private TextView countView;
     private TextView listView;
-    private Button toggleButton;
+    private Button toggleButton, selectButton, newButton, manageButton;
     private AudioMeterView meter;
     private boolean previousActive;
     private int lastCount = -1;
+    private String lastPlaylistId = "", lastPlaylistName = "";
     private String lastDisplayedStatus = "";
     private String lastDisplayedTitle = "";
     private String lastDisplayedArtist = "";
@@ -88,7 +93,21 @@ public class MainActivity extends Activity {
             if (PlaylistStore.isListening(this)) stopListening();
             else startListening();
         });
-        root.addView(space(18));
+        root.addView(space(12));
+
+        selectButton = button("בחירת פלייליסט", CARD, TEXT);
+        root.addView(selectButton, fullWidth(48));
+        selectButton.setOnClickListener(v -> choosePlaylist());
+        LinearLayout playlistActions = new LinearLayout(this);
+        playlistActions.setOrientation(LinearLayout.HORIZONTAL);
+        newButton = button("＋ פלייליסט חדש", CARD, AQUA);
+        manageButton = button("ניהול רשימה", CARD, TEXT);
+        playlistActions.addView(newButton, new LinearLayout.LayoutParams(0, dp(45), 1));
+        playlistActions.addView(manageButton, new LinearLayout.LayoutParams(0, dp(45), 1));
+        root.addView(playlistActions);
+        newButton.setOnClickListener(v -> editName(false));
+        manageButton.setOnClickListener(v -> managePlaylist());
+        root.addView(space(14));
 
         LinearLayout meterCard = card();
         meterCard.addView(text("עוצמת הצליל הנקלט", 16, TEXT, true));
@@ -131,14 +150,69 @@ public class MainActivity extends Activity {
         root.addView(actions);
         share.setOnClickListener(v -> sharePlaylist());
         clear.setOnClickListener(v -> {
-            PlaylistStore.clear(this);
-            lastCount = -1;
-            refresh();
+            if (PlaylistStore.isListening(this)) { toast("יש לעצור האזנה לפני ניקוי"); return; }
+            new AlertDialog.Builder(this).setTitle("ניקוי פלייליסט")
+                    .setMessage("למחוק את השירים ב־" + PlaylistStore.name(this) + "?")
+                    .setNegativeButton("ביטול", null).setPositiveButton("נקה", (d, w) -> {
+                        PlaylistStore.clear(this); lastCount = -1; refresh();
+                    }).show();
         });
         root.addView(space(15));
         root.addView(text("הקלטות לא נשמרות. רק שמות השירים המזוהים נשמרים במכשיר.",
                 12, MUTED, false));
         refresh();
+    }
+
+    private void toast(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+    }
+
+    private void choosePlaylist() {
+        ArrayList<PlaylistStore.Playlist> lists = PlaylistStore.playlists(this);
+        String[] names = new String[lists.size()];
+        int checked = 0;
+        for (int i = 0; i < lists.size(); i++) {
+            names[i] = lists.get(i).name;
+            if (lists.get(i).id.equals(PlaylistStore.selectedId(this))) checked = i;
+        }
+        new AlertDialog.Builder(this).setTitle("בחירת פלייליסט")
+                .setSingleChoiceItems(names, checked, (dialog, which) -> {
+                    if (PlaylistStore.select(this, lists.get(which).id)) {
+                        lastCount = -1; refresh(); dialog.dismiss();
+                    } else toast("יש לעצור האזנה לפני מעבר");
+                }).setNegativeButton("ביטול", null).show();
+    }
+
+    private void editName(boolean rename) {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(80)});
+        input.setHint("למשל ארומה חולון");
+        if (rename) { input.setText(PlaylistStore.name(this)); input.selectAll(); }
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(rename ? "שינוי שם" : "פלייליסט חדש").setView(input)
+                .setNegativeButton("ביטול", null).setPositiveButton("שמור", null).create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    String name = input.getText().toString();
+                    boolean ok = rename ? PlaylistStore.rename(this, name) : PlaylistStore.create(this, name);
+                    if (!ok) { input.setError("שם ריק או קיים, או שהאזנה עדיין פעילה"); return; }
+                    lastCount = -1; refresh(); dialog.dismiss();
+                }));
+        dialog.show();
+    }
+
+    private void managePlaylist() {
+        new AlertDialog.Builder(this).setTitle(PlaylistStore.name(this))
+                .setItems(new String[]{"שינוי שם", "ייצוא הרשימה", "מחיקת פלייליסט"}, (d, which) -> {
+                    if (which == 0) editName(true);
+                    else if (which == 1) sharePlaylist();
+                    else new AlertDialog.Builder(this).setTitle("מחיקת פלייליסט")
+                            .setMessage("למחוק לצמיתות את " + PlaylistStore.name(this) + "?")
+                            .setNegativeButton("ביטול", null).setPositiveButton("מחק", (dd, w) -> {
+                                if (PlaylistStore.delete(this)) { lastCount = -1; refresh(); }
+                            }).show();
+                }).setNegativeButton("ביטול", null).show();
     }
 
     private LinearLayout card() {
@@ -209,6 +283,17 @@ public class MainActivity extends Activity {
             toggleButton.setBackground(round(active ? Color.rgb(156, 69, 88) : AQUA, 15));
             previousActive = active;
         }
+        selectButton.setEnabled(!active);
+        newButton.setEnabled(!active);
+        manageButton.setEnabled(!active);
+        String playlistId = PlaylistStore.selectedId(this);
+        String playlistName = PlaylistStore.name(this);
+        if (!playlistId.equals(lastPlaylistId) || !playlistName.equals(lastPlaylistName)) {
+            lastPlaylistId = playlistId;
+            lastPlaylistName = playlistName;
+            selectButton.setText("פלייליסט נבחר: " + playlistName + " ▾");
+            lastCount = -1;
+        }
         meter.update(PlaylistStore.spectrum(this), active);
         String status = PlaylistStore.statusText(this);
         if (!status.equals(lastDisplayedStatus)) {
@@ -229,7 +314,7 @@ public class MainActivity extends Activity {
         JSONArray tracks = PlaylistStore.all(this);
         if (tracks.length() == lastCount) return;
         lastCount = tracks.length();
-        countView.setText("הפלייליסט שלי  •  " + lastCount + " שירים");
+        countView.setText(playlistName + "  •  " + lastCount + " שירים");
         if (lastCount == 0) {
             listView.setText("השירים שתזהה יופיעו כאן לפי הסדר");
             return;
@@ -290,7 +375,7 @@ public class MainActivity extends Activity {
     private void sharePlaylist() {
         Intent intent = new Intent(Intent.ACTION_SEND);
         intent.setType("text/plain");
-        intent.putExtra(Intent.EXTRA_SUBJECT, "Aroma Playlist");
+        intent.putExtra(Intent.EXTRA_SUBJECT, PlaylistStore.name(this));
         intent.putExtra(Intent.EXTRA_TEXT, PlaylistStore.text(this));
         startActivity(Intent.createChooser(intent, "ייצוא הפלייליסט"));
     }

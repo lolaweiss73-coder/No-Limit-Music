@@ -30,3 +30,10 @@ A genuine repeat becomes eligible after two different recognized tracks and
 the original short guard time, or when the user starts a new session.
 Intentional back-to-back repeats can therefore be omitted.
 Updating preserves the playlist from earlier releases.
+
+## Multiple named playlists (v0.1.5)
+- Existing tracks remain in the original playlist and are preserved on an in-place update signed with the original certificate.
+- Stop listening to create, select, rename or delete a named playlist. Each playlist has its own tracks; sharing exports only the selected playlist.
+- New recognitions deduplicate against the entire selected playlist, across sessions, using the existing recording/title normalization. A track can appear in another playlist. Existing duplicate entries are not retroactively removed.
+- Late recognition results from a stopped or superseded session cannot write to another playlist.
+- Deletion and clearing require confirmation. Deleting the last list creates an empty replacement.
